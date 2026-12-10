@@ -1,0 +1,7 @@
+# Zephyr build directories (make build, west build -d build/<board>)
+build/
+twister-out*/
+
+# Python
+__pycache__/
+*.pyc

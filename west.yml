@@ -1,0 +1,26 @@
+# West manifest, T2 star topology: this repository is the manifest repository.
+#
+#   west init -l rocket-pqc     # in the folder above this clone (the workspace)
+#   west update                 # checks out zephyr and the modules below next to it
+#
+# Zephyr is pinned to a release tag, never a branch. Its own west.yml lists
+# about 80 modules; the allowlist imports only the ones we need.
+# docker/Dockerfile and the Makefile read the Zephyr version from this file.
+
+manifest:
+  self:
+    path: rocket-pqc
+
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: v4.5.0
+      import:
+        name-allowlist:
+          - mbedtls         # Mbed TLS 4.1.1 (TLS, X.509)
+          - tf-psa-crypto   # TF-PSA-Crypto 1.1.1 (PSA crypto API, split out of Mbed TLS 4)
+          - picolibc        # C library sources (the SDK also ships it prebuilt)

@@ -1,0 +1,48 @@
+// VS Code Dev Container "zephyr": the zephyr target of docker/Dockerfile (Zephyr
+// SDK, west, QEMU) with this repository mounted. Needs Docker Engine (on Windows
+// inside WSL2) and the VS Code extension "Dev Containers"
+// (ms-vscode-remote.remote-containers); VS Code then offers "Reopen in
+// Container" and asks which configuration (zephyr or full).
+//
+// The west workspace is the named volume rocket-pqc-west at /workspace, with
+// the repository at /workspace/rocket-pqc; zephyr/ and modules/ live in the
+// volume and survive container rebuilds. `make ws` (postCreateCommand) runs
+// west init the first time and west update.
+{
+    "name": "rocket-pqc (zephyr)",
+    "build": {
+        "dockerfile": "../../docker/Dockerfile",
+        "context": "../..",
+        "target": "zephyr"
+    },
+    "workspaceMount": "source=${localWorkspaceFolder},target=/workspace/rocket-pqc,type=bind",
+    "workspaceFolder": "/workspace/rocket-pqc",
+    "mounts": [
+        "source=rocket-pqc-west,target=/workspace,type=volume",
+        "source=rocket-pqc-ccache,target=/home/ubuntu/.cache/ccache,type=volume"
+    ],
+    // the image's "ubuntu" user, with the UID/GID of the host user (files stay yours)
+    "remoteUser": "ubuntu",
+    "updateRemoteUserUID": true,
+    // label=disable: Docker with SELinux enforcing (Fedora) would refuse the bind mount
+    "runArgs": ["--memory=8g", "--security-opt", "label=disable"],
+    "postCreateCommand": "make ws",
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-vscode.cpptools",
+                "ms-vscode.cmake-tools",
+                "plorefice.devicetree",
+                "ms-python.python",
+                "ms-vscode.makefile-tools",
+                "redhat.vscode-yaml"
+            ],
+            "settings": {
+                "terminal.integrated.defaultProfile.linux": "bash",
+                // west configures the build, not CMake Tools
+                "cmake.configureOnOpen": false,
+                "C_Cpp.default.compileCommands": "${workspaceFolder}/build/qemu_riscv32/compile_commands.json"
+            }
+        }
+    }
+}

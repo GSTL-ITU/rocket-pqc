@@ -1,0 +1,6 @@
+# Makes this repository a Zephyr module: west lists it as a project, and the
+# Zephyr build then searches boards/ here for out-of-tree boards (board_root).
+name: rocket-pqc
+build:
+  settings:
+    board_root: .

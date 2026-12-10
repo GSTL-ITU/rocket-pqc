@@ -1,0 +1,8 @@
+[submodule "lib/common-pqc-lib-riscv"]
+	path = lib/common-pqc-lib-riscv
+	url = https://github.com/GSTL-ITU/common-pqc-lib-riscv.git
+	branch = dev
+[submodule "hw/chipyard"]
+	path = hw/chipyard
+	url = https://github.com/GSTL-ITU/chipyard.git
+	update = none

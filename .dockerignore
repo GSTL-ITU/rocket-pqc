@@ -1,0 +1,4 @@
+# The build context is the repository root, but the images need only west.yml
+# (for the Zephyr version). Everything else, hw/chipyard included, stays out.
+*
+!west.yml

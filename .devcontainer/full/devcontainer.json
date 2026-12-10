@@ -1,0 +1,51 @@
+// VS Code Dev Container "full": the full target of docker/Dockerfile, i.e.
+// everything of "zephyr" plus Miniforge for Chipyard (RTL simulation with
+// Verilator, Chisel/Scala). See ../zephyr/devcontainer.json for the basics.
+//
+// Named volumes in addition to the west workspace and ccache:
+//   rocket-pqc-conda-envs  /opt/conda/envs   Chipyard's conda environment (JDK, sbt,
+//                                            Verilator, RISC-V tools; `make hw-setup`, M2)
+//   rocket-pqc-conda-pkgs  /opt/conda/pkgs   conda package cache
+//   rocket-pqc-coursier    ~/.cache/coursier Scala dependency cache
+// Chipyard keeps its sbt and ivy caches inside hw/chipyard (on the host disk).
+{
+    "name": "rocket-pqc (full: Zephyr + Chipyard)",
+    "build": {
+        "dockerfile": "../../docker/Dockerfile",
+        "context": "../..",
+        "target": "full"
+    },
+    "workspaceMount": "source=${localWorkspaceFolder},target=/workspace/rocket-pqc,type=bind",
+    "workspaceFolder": "/workspace/rocket-pqc",
+    "mounts": [
+        "source=rocket-pqc-west,target=/workspace,type=volume",
+        "source=rocket-pqc-ccache,target=/home/ubuntu/.cache/ccache,type=volume",
+        "source=rocket-pqc-conda-envs,target=/opt/conda/envs,type=volume",
+        "source=rocket-pqc-conda-pkgs,target=/opt/conda/pkgs,type=volume",
+        "source=rocket-pqc-coursier,target=/home/ubuntu/.cache/coursier,type=volume"
+    ],
+    "remoteUser": "ubuntu",
+    "updateRemoteUserUID": true,
+    // Chipyard's sbt runs with an 8 GB JVM heap, Verilator needs more on top
+    "runArgs": ["--memory=16g", "--security-opt", "label=disable"],
+    "postCreateCommand": "make ws",
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-vscode.cpptools",
+                "ms-vscode.cmake-tools",
+                "plorefice.devicetree",
+                "ms-python.python",
+                "ms-vscode.makefile-tools",
+                "redhat.vscode-yaml",
+                "scalameta.metals",
+                "mshr-h.veriloghdl"
+            ],
+            "settings": {
+                "terminal.integrated.defaultProfile.linux": "bash",
+                "cmake.configureOnOpen": false,
+                "C_Cpp.default.compileCommands": "${workspaceFolder}/build/qemu_riscv32/compile_commands.json"
+            }
+        }
+    }
+}
