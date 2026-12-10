@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config BOARD_TINYROCKET_PQC_NEXYS_VIDEO_TSI
+	select SOC_TINYROCKET_PQC

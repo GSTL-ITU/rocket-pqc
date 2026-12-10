@@ -25,7 +25,7 @@
     "remoteUser": "ubuntu",
     "updateRemoteUserUID": true,
     // label=disable: Docker with SELinux enforcing (Fedora) would refuse the bind mount
-    "runArgs": ["--memory=8g", "--security-opt", "label=disable"],
+    "runArgs": ["--memory=6g", "--cpus=8", "--security-opt", "label=disable"],
     "postCreateCommand": "make ws",
     "customizations": {
         "vscode": {

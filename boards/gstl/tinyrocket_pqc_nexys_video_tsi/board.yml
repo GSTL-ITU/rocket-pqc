@@ -1,0 +1,6 @@
+board:
+  name: tinyrocket_pqc_nexys_video_tsi
+  full_name: TinyRocket PQC on the Digilent Nexys Video, loaded over UART-TSI
+  vendor: gstl
+  socs:
+    - name: tinyrocket_pqc

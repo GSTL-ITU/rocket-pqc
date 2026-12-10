@@ -79,13 +79,19 @@ static void print_slot(unsigned int i, uint8_t cfg, unsigned long addr, unsigned
 		end = start + 4;
 		break;
 	case PMP_A_NAPOT:
+		/*
+		 * Zephyr writes all ones for "everything". The core keeps only the
+		 * pmpaddr bits it implements (Rocket: 29:0, i.e. 0x3fffffff), which
+		 * still encodes a region of at least 4 GiB.
+		 */
 		if (addr == ~0UL) {
 			all = true;
 		} else {
 			unsigned long m = addr ^ (addr + 1); /* trailing ones and the 0 above them */
 
 			start = (uint64_t)(addr & ~(m >> 1)) << 2;
-			end = start + ((uint64_t)(m + 1) << 2);
+			end = start + ((uint64_t)m + 1) * 4;
+			all = (start == 0 && end >= (1ULL << 32));
 		}
 		break;
 	default:

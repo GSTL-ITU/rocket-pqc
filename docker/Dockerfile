@@ -135,4 +135,32 @@ RUN set -eu; \
 
 ENV PATH=${PATH}:/opt/conda/condabin
 
+# FPGA flow: Vivado is the host's installation, mounted read-only at /xilinx
+# (make fpga-*). Even in batch mode it needs these libraries (found with ldd
+# on Vivado/lib/lnx64.o) and an en_US.UTF-8 locale.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libelf1t64 libpixman-1-0 libpng16-16t64 libunwind8 libx11-6 locales \
+    && rm -rf /var/lib/apt/lists/* \
+    && sed -i 's/^# *en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen && locale-gen
+
+# Digilent board files (MIT): fpga-shells sets the project's BOARD_PART to
+# digilentinc.com:nexys_video:part0:1.1. Vivado_init.tcl adds them to Vivado's
+# board repository; ~/.Xilinx is writable for any UID (Vivado writes there).
+ARG DIGILENT_BOARDS_COMMIT=d8d43ed9f3f7e367ee3de82782ed601d88305677
+ARG DIGILENT_BOARDS_SHA256=58ae196e309c3df1627500b1bfb9124e83b33da76097c94ad8301a616acce9b6
+RUN set -eu; \
+    cd /tmp; \
+    curl -fsSL -o boards.tar.gz \
+        https://github.com/Digilent/vivado-boards/archive/${DIGILENT_BOARDS_COMMIT}.tar.gz; \
+    echo "${DIGILENT_BOARDS_SHA256}  boards.tar.gz" | sha256sum -c -; \
+    mkdir -p /opt/digilent-boards; \
+    tar -xzf boards.tar.gz -C /opt/digilent-boards --strip-components=1; \
+    rm boards.tar.gz; \
+    for d in /home/ubuntu/.Xilinx/Vivado /home/ubuntu/.Xilinx/Vivado/2025.2; do \
+        mkdir -p $d; \
+        echo 'set_param board.repoPaths [list /opt/digilent-boards/new/board_files]' > $d/Vivado_init.tcl; \
+    done; \
+    chown -R ubuntu:ubuntu /home/ubuntu/.Xilinx; \
+    find /home/ubuntu/.Xilinx -type d -exec chmod 1777 {} +
+
 USER ubuntu

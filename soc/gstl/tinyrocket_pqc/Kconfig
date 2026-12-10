@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config SOC_TINYROCKET_PQC
+	select RISCV
+	select RISCV_PRIVILEGED
+	select RISCV_HAS_PLIC
+	select RISCV_PMP
+	select RISCV_SOC_HAS_GP_RELATIVE_ADDRESSING
+	select INCLUDE_RESET_VECTOR
+	# sys_poweroff() ends the simulation (HTIF tohost, htif.c)
+	select HAS_POWEROFF
+
+config TINYROCKET_PQC_HTIF_CONSOLE
+	bool "printk through HTIF (fesvr) instead of a UART"
+	depends on SOC_TINYROCKET_PQC && PRINTK
+	help
+	  For hardware without a SiFive UART whose programs are loaded by fesvr
+	  (UART-TSI on the FPGA): printk output goes to fesvr's stdout through
+	  its syscall proxy (htif.c).

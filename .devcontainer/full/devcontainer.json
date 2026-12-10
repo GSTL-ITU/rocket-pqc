@@ -26,8 +26,8 @@
     ],
     "remoteUser": "ubuntu",
     "updateRemoteUserUID": true,
-    // Chipyard's sbt runs with an 8 GB JVM heap, Verilator needs more on top
-    "runArgs": ["--memory=16g", "--security-opt", "label=disable"],
+    // limits: the machine is shared (Chipyard's JVM heap is set to 6G by the Makefile)
+    "runArgs": ["--memory=12g", "--cpus=8", "--security-opt", "label=disable"],
     "postCreateCommand": "make ws",
     "customizations": {
         "vscode": {

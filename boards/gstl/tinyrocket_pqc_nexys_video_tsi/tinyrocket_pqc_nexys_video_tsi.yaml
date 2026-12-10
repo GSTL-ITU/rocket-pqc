@@ -1,0 +1,7 @@
+identifier: tinyrocket_pqc_nexys_video_tsi
+name: TinyRocket PQC on the Digilent Nexys Video (UART-TSI)
+type: mcu
+arch: riscv
+toolchain:
+  - zephyr
+ram: 512

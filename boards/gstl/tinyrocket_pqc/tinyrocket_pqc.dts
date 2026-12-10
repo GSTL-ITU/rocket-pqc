@@ -1,0 +1,30 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * TinyRocketPQCConfig in Verilator (make check-hw). Clock rates from the
+ * devicetree Chipyard generates (hw/chipyard/sims/verilator/generated-src/...).
+ */
+
+/dts-v1/;
+
+#include <gstl/tinyrocket_pqc.dtsi>
+
+/ {
+	model = "GSTL-ITU TinyRocket PQC (RTL simulation)";
+	compatible = "gstl,tinyrocket-pqc";
+};
+
+&pbus_clk {
+	clock-frequency = <500000000>;
+};
+
+&cpu0 {
+	/* the generated devicetree has 0 here; the tile runs at the bus clock */
+	clock-frequency = <500000000>;
+	timebase-frequency = <500000>;
+};
+
+&uart0 {
+	/* TinyRocketPQCConfig: WithUARTInitBaudRate(3125000), 500 MHz / 160 */
+	current-speed = <3125000>;
+};

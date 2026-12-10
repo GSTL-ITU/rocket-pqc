@@ -1,0 +1,7 @@
+identifier: tinyrocket_pqc
+name: TinyRocket PQC (Chipyard, RTL simulation)
+type: sim
+arch: riscv
+toolchain:
+  - zephyr
+ram: 512

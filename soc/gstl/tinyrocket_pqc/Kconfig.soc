@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config SOC_TINYROCKET_PQC
+	bool
+	help
+	  Chipyard TinyRocket with U-mode and 8 PMP entries (hw/configs,
+	  TinyRocketPQCConfig): RV32IMAC, data scratchpad at 0x80000000,
+	  CLINT, PLIC and a SiFive UART.
+
+config SOC
+	default "tinyrocket_pqc" if SOC_TINYROCKET_PQC

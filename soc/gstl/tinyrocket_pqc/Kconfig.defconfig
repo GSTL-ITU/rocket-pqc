@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+
+if SOC_TINYROCKET_PQC
+
+config RISCV_SOC_INTERRUPT_INIT
+	default y
+
+# PLIC interrupts are level-2 interrupts behind the machine external
+# interrupt (11); the PLIC has ndev = 1 (the UART, source 1).
+config 2ND_LVL_ISR_TBL_OFFSET
+	default 12
+
+config 2ND_LVL_INTR_00_OFFSET
+	default 11
+
+config MAX_IRQ_PER_AGGREGATOR
+	default 2
+
+config NUM_IRQS
+	default 14
+
+# Rocket's nPMPs (riscv,pmpregions in the generated devicetree).
+config PMP_SLOTS
+	default 8
+
+endif # SOC_TINYROCKET_PQC

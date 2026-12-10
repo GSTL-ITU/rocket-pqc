@@ -1,0 +1,7 @@
+identifier: tinyrocket_pqc_nexys_video
+name: TinyRocket PQC on the Digilent Nexys Video
+type: mcu
+arch: riscv
+toolchain:
+  - zephyr
+ram: 512

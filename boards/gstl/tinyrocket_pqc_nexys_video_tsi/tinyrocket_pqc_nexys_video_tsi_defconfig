@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# No SiFive UART in this hardware: the board's USB-UART carries UART-TSI, and
+# printk goes through it to uart_tsi on the host (HTIF syscall proxy, htif.c).
+CONFIG_SERIAL=n
+CONFIG_CONSOLE=n
+CONFIG_TINYROCKET_PQC_HTIF_CONSOLE=y
+# uart_tsi loads the ELF into the scratchpad: code runs from RAM.
+CONFIG_XIP=n
+CONFIG_RISCV_PMP=y
+# mtime runs at 50 kHz: 1 ms ticks rather than the default 0.1 ms
+CONFIG_SYS_CLOCK_TICKS_PER_SEC=1000
+# sys_poweroff() writes HTIF tohost: uart_tsi exits with code 0.
+CONFIG_POWEROFF=y

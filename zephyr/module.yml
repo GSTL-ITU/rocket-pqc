@@ -1,6 +1,9 @@
 # Makes this repository a Zephyr module: west lists it as a project, and the
-# Zephyr build then searches boards/ here for out-of-tree boards (board_root).
+# Zephyr build then searches boards/, soc/ and dts/ here for out-of-tree
+# boards, SoCs and devicetree includes (board_root, soc_root, dts_root).
 name: rocket-pqc
 build:
   settings:
     board_root: .
+    soc_root: .
+    dts_root: .

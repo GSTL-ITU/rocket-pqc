@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+
+mainmenu "rocket-pqc application"
+
+config APP_PQC_KAT
+	bool "Run the PQC harnesses after the isolation test (M4)"
+	default y
+	help
+	  ML-KEM-768 and ML-DSA-44 from lib/common-pqc-lib-riscv: every
+	  operation timed with mcycle, every output digested and compared
+	  with the native build of the same harness.
+
+config APP_PQC_MLDSA
+	bool "Include ML-DSA-44"
+	depends on APP_PQC_KAT
+	default y
+	help
+	  ML-DSA-44 signing takes tens of millions of cycles (more than ML-KEM
+	  by an order of magnitude); off, only ML-KEM-768 runs, e.g. for a
+	  shorter RTL simulation.
+
+config APP_PQC_OPTIMIZATION
+	string "Optimization flag of the PQC library"
+	depends on APP_PQC_KAT
+	default "-O3"
+	help
+	  -O3 as in the HORNET and CVA6 runs. The rest of the image keeps
+	  Zephyr's setting (-Os).
+
+source "Kconfig.zephyr"

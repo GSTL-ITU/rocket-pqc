@@ -1,0 +1,31 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * TinyRocketPQCNexysVideoConfig on the Digilent Nexys Video (make fpga-*).
+ * Clock rates from its generated devicetree
+ * (hw/chipyard/fpga/generated-src/...): all buses at 50 MHz, mtime at 50 kHz.
+ * The console is the board's USB-UART (J13).
+ */
+
+/dts-v1/;
+
+#include <gstl/tinyrocket_pqc.dtsi>
+
+/ {
+	model = "GSTL-ITU TinyRocket PQC on the Nexys Video";
+	compatible = "gstl,tinyrocket-pqc-nexys-video";
+};
+
+&pbus_clk {
+	clock-frequency = <50000000>;
+};
+
+&cpu0 {
+	/* the generated devicetree has 0 here; the tile runs at the bus clock */
+	clock-frequency = <50000000>;
+	timebase-frequency = <50000>;
+};
+
+&uart0 {
+	current-speed = <115200>;
+};

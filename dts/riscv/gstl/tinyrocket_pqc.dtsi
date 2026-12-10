@@ -1,0 +1,102 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * The SoC of hw/configs (TinyRocket with U-mode, 8 PMPs, 512 KiB scratchpad),
+ * written from the devicetree Chipyard generates for it. Addresses and IRQ
+ * numbers are the same in every configuration; the boards set the clock
+ * rates (pbus, timebase) and the UART speed.
+ */
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	chosen {
+		zephyr,console = &uart0;
+		zephyr,shell-uart = &uart0;
+		zephyr,sram = &dtim;
+	};
+
+	/* Peripheral bus clock: the UART divides it by the baud rate. The board
+	 * sets clock-frequency. */
+	pbus_clk: clock-pbus {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu0: cpu@0 {
+			compatible = "sifive,rocket0", "riscv";
+			device_type = "cpu";
+			reg = <0>;
+			/* Generated riscv,isa: rv32imaczicsr_zifencei_zihpm_xrocket */
+			riscv,isa-base = "rv32i";
+			riscv,isa-extensions = "i", "m", "a", "c", "zicsr", "zifencei";
+			/*
+			 * Generated: riscv,pmpregions = <8>, riscv,pmpgranularity = <4>.
+			 * Zephyr's riscv binding has no such properties; the SoC sets
+			 * CONFIG_PMP_SLOTS=8 instead.
+			 */
+			/* timebase-frequency (mtime rate): set by the board */
+			status = "okay";
+
+			hlic: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				#address-cells = <0>;
+				#interrupt-cells = <1>;
+				interrupt-controller;
+			};
+		};
+	};
+
+	soc {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "simple-bus";
+		ranges;
+
+		clint: clint@2000000 {
+			compatible = "sifive,clint0";
+			interrupts-extended = <&hlic 3 &hlic 7>;
+			reg = <0x2000000 0x10000>;
+		};
+
+		mtimer: timer@200bff8 {
+			compatible = "riscv,machine-timer";
+			interrupts-extended = <&hlic 7>;
+			reg = <0x200bff8 0x8 0x2004000 0x8>;
+			reg-names = "mtime", "mtimecmp";
+		};
+
+		plic: interrupt-controller@c000000 {
+			compatible = "sifive,plic-1.0.0";
+			#address-cells = <0>;
+			#interrupt-cells = <2>;
+			interrupt-controller;
+			interrupts-extended = <&hlic 11>;
+			reg = <0xc000000 0x4000000>;
+			riscv,max-priority = <1>;
+			riscv,ndev = <1>;
+		};
+
+		uart0: serial@10020000 {
+			compatible = "sifive,uart0";
+			interrupt-parent = <&plic>;
+			interrupts = <1 1>;
+			reg = <0x10020000 0x1000>;
+			reg-names = "control";
+			clocks = <&pbus_clk>;
+			/* current-speed: set by the board */
+			status = "okay";
+		};
+
+		/* Data scratchpad (D-cache in scratchpad mode), 512 KiB. */
+		dtim: dtim@80000000 {
+			compatible = "sifive,dtim0";
+			reg = <0x80000000 0x80000>;
+			reg-names = "mem";
+		};
+	};
+};

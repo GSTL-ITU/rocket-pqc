@@ -1,0 +1,6 @@
+board:
+  name: tinyrocket_pqc_nexys_video
+  full_name: TinyRocket PQC on the Digilent Nexys Video
+  vendor: gstl
+  socs:
+    - name: tinyrocket_pqc

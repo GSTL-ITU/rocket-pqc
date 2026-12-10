@@ -11,31 +11,37 @@ core (RV32, M+U mode, PMP), built with [Chipyard](https://github.com/ucb-bar/chi
 It is the Rocket counterpart of [ibex-pqc](https://github.com/GSTL-ITU/ibex-pqc) and
 [cva6-pqc](https://github.com/GSTL-ITU/cva6-pqc).
 
-## 🟡 Current Status: M1 done on QEMU, M2 (Rocket hardware) next
+## 🟡 Current Status: M4 in progress: ML-KEM-768 and ML-DSA-44 pass their known-answer tests under Zephyr on the Nexys Video
 
 | Milestone | Goal | Status |
 |---|---|---|
 | M0 | Docker image; `west build -b qemu_riscv32 app` | ✅ |
 | M1 | User-mode isolation demo on QEMU (`ISOLATION TEST: PASS`) | ✅ |
-| M2 | TinyRocket variant (U-mode, 8 PMPs, larger scratchpad), board port, M1 in RTL simulation | 🟡 next |
-| M3+ | PQC library under Zephyr, then TLS, then FPGA | ⚪ |
+| M2 | TinyRocket variant (U-mode, 8 PMPs, larger scratchpad), board port, M1 in RTL simulation | ✅ |
+| M3 | FPGA (Digilent Nexys Video): synthesis cost of U-mode and the scratchpad, M1 on the board | ✅ |
+| M4 | PQC library under Zephyr (ML-KEM-768, ML-DSA-44): known answers on QEMU and the board; then the crypto in its own user-mode domain | 🟡 |
+| M5 | TLS with the PQC algorithms | ⬜ |
 
 Steps, acceptance and the expected UART output of every milestone: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ```
 .
 ├── west.yml            west manifest: Zephyr v4.5.0 + mbedtls, tf-psa-crypto, picolibc
-├── zephyr/module.yml   makes this repository a Zephyr module (boards/ is found by the build)
-├── app/                the Zephyr application (M1: isolation test, PMP map)
-├── boards/             out-of-tree Zephyr board for the Rocket core (M2)
+├── zephyr/module.yml   makes this repository a Zephyr module (boards/, soc/, dts/ are found by the build)
+├── app/                the Zephyr application: isolation test and PMP map (M1), PQC known-answer tests (M4)
+│   └── pqc/            glue for lib/common-pqc-lib-riscv: source lists, bench platform header, native reference build
+├── boards/             out-of-tree Zephyr boards for the Rocket core: simulation (M2), Nexys Video (M3)
+├── soc/                their SoC; HTIF (tohost) ends the simulation, optional HTIF console
+├── dts/                the SoC's devicetree, shared by the boards
 ├── hw/
 │   ├── chipyard/       submodule: GSTL-ITU/chipyard (fork of ucb-bar/chipyard 1.15.0; rocket-chip comes with it)
-│   └── configs/        our Chipyard configs (M2)
+│   ├── configs/        our Chipyard configs (M2), FPGA configs for the Nexys Video (M3)
+│   └── fpga/           scratchpad preload, JTAG programming, cost table (M3)
 ├── lib/
 │   └── common-pqc-lib-riscv/  submodule: GSTL-ITU/common-pqc-lib-riscv (dev): ML-KEM, ML-DSA, ...
 ├── docker/Dockerfile   tool images: zephyr, full (= zephyr + Chipyard prerequisites)
 ├── .devcontainer/      VS Code Dev Containers: zephyr, full
-├── Makefile            docker-build, shell, ws, build, run-qemu, check-qemu
+├── Makefile            docker-build, shell, ws, build, run-qemu, check-qemu, hw-*, check-hw, fpga-*, check-fpga
 └── docs/               ROADMAP.md (milestones), DEVELOPMENT.md (decisions, verified facts, pitfalls)
 ```
 
@@ -53,7 +59,7 @@ want the editor integration). Every other tool is in the images.
 | Image | Contents | RAM | Disk |
 |---|---|---|---|
 | `zephyr` | Zephyr SDK (RISC-V), west, QEMU | 4 GB | 4.7 GB (image 4.0 GB, 0.9 GB download; west workspace 0.7 GB) |
-| `full` | `zephyr` + Miniforge; Chipyard environment and submodules on first `make hw-setup` | 16 GB (sbt uses an 8 GB JVM heap) | about 40 GB (estimate, measured in M2) |
+| `full` | `zephyr` + Miniforge; Chipyard environment and submodules on first `make hw-setup` | 12 GB (container limit; JVM heap 6 GB) | image 4.7 GB + conda env 7.2 GB + Chipyard checkout 2.6 GB |
 
 ## Getting the code
 
@@ -85,8 +91,26 @@ make run-qemu     # Ctrl-A x to quit
 make docker-build   # once: rocket-pqc-zephyr:latest
 make ws             # west init + west update (Zephyr v4.5.0 and the modules)
 make build
-make check-qemu     # runs QEMU for 20 s; CHECK PASS if "ISOLATION TEST: PASS" appeared
+make check-qemu     # runs QEMU for 20 s; CHECK PASS if "ISOLATION TEST: PASS" and "PQC KAT: PASS" appeared
 make shell          # interactive shell in the image
+```
+
+On the Rocket core in RTL simulation (full image; the first `hw-setup` is long):
+
+```sh
+make docker-build-full
+make hw-setup       # once: Chipyard checkout, conda environment, toolchain, Scala
+make hw-sim         # elaborate TinyRocketPQCConfig, build the Verilator simulator
+make check-hw       # build for tinyrocket_pqc, simulate (~6 min), look for "ISOLATION TEST: PASS"
+```
+
+On the Nexys Video (full image, Vivado installed on the host at `XILINX_DIR`, default
+`/xilinx/2025.2`, mounted read-only into the container; board on USB, both its JTAG and
+its USB-UART port):
+
+```sh
+make fpga-bitstream # Zephyr for tinyrocket_pqc_nexys_video, preloaded into the scratchpad BRAMs (~4 min)
+make check-fpga     # program over JTAG, read the USB-UART for 10 s, look for "ISOLATION TEST: PASS"
 ```
 
 | Target | What it does |
@@ -95,8 +119,20 @@ make shell          # interactive shell in the image
 | `make shell` / `shell-full` | Interactive shell in that image |
 | `make tool-versions` | Versions of west, CMake, GCC, QEMU, ... in the image |
 | `make ws` | West workspace: `west init` once, then `west update` |
-| `make build [BOARD=...]` | `west build` of `app/` into `build/<board>` |
+| `make build [BOARD=...]` | `west build` of `app/` into `build/<board>` (`WEST_ARGS=-DCONFIG_...` for extra settings) |
+| `make pqc-native` | Build and run the PQC harnesses natively; their digests become `app/pqc/pqc_expected.h` |
 | `make run-qemu` / `check-qemu` | Run in QEMU interactively / with a timeout and a check |
+| `make hw-setup` | Chipyard: checkout, conda environment, Spike/libfesvr, Scala, CIRCT (long, once) |
+| `make hw-verilog` / `hw-sim` | Elaborate `HW_CONFIG` (Verilog + DTS) / build its Verilator simulator |
+| `make hw-run` | Run the `tinyrocket_pqc` build's `zephyr.elf` in the simulator (`HW_BOARD`) |
+| `make check-hw` | Build for `tinyrocket_pqc`, simulate, check for `ISOLATION TEST: PASS` (~6 min) |
+| `make fpga-verilog` / `fpga-bitstream` | Elaborate `FPGA_CONFIG` for the Nexys Video / build its bitstream with the app preloaded (`FPGA_BOARD`) |
+| `make fpga-program` | Program the bitstream over JTAG (host Vivado) |
+| `make check-fpga` | Program, read the USB-UART (`FPGA_TTY`), check for `ISOLATION TEST: PASS` |
+| `make check-fpga-tsi` | Alternative: UART-TSI bitstream; `uart_tsi` loads the ELF over the USB-UART (~5 min) |
+
+The containers are limited to 8 CPUs and 6 GB (zephyr) / 12 GB (full) of RAM: `CPUS`,
+`MEMLIM`, `MEMLIM_FULL`, `HW_JOBS`, `HW_JAVA_HEAP` change that.
 
 ## Workspace and volumes
 
@@ -131,6 +167,7 @@ Without Docker, clone into a folder of its own, because west puts `zephyr/` and
 | Zephyr SDK | 1.0.1 | `SDK_VERSION` of that Zephyr release |
 | Mbed TLS / TF-PSA-Crypto | 4.1.1 / 1.1.1 | Zephyr's `west.yml` |
 | Chipyard | 1.15.0 (`GSTL-ITU/chipyard`) | submodule commit of `hw/chipyard` |
+| Vivado (host) | 2025.2 | `XILINX_DIR` in the Makefile |
 | common-pqc-lib-riscv | `dev` | submodule commit of `lib/common-pqc-lib-riscv` |
 | Ubuntu (images) | 24.04 | `docker/Dockerfile` |
 

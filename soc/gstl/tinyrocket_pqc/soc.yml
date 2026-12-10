@@ -1,0 +1,3 @@
+# The SoC that Chipyard generates for TinyRocketPQCConfig (hw/configs).
+socs:
+  - name: tinyrocket_pqc

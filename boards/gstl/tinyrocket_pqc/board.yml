@@ -1,0 +1,6 @@
+board:
+  name: tinyrocket_pqc
+  full_name: TinyRocket PQC (Chipyard, RTL simulation)
+  vendor: gstl
+  socs:
+    - name: tinyrocket_pqc
