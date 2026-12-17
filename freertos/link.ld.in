@@ -1,0 +1,56 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * One RAM region at 0x8000_0000 (the TinyRocket scratchpad, QEMU's DRAM).
+ * Its length is FRTOS_RAM_KIB (CMakeLists.txt, default 512): the link fails
+ * if the image does not fit, which is how "fits in 128 KiB" is checked.
+ * Configured by CMake (@FRTOS_RAM_KIB@).
+ */
+
+OUTPUT_ARCH(riscv)
+ENTRY(_start)
+
+MEMORY
+{
+	RAM (rwx) : ORIGIN = 0x80000000, LENGTH = @FRTOS_RAM_KIB@K
+}
+
+SECTIONS
+{
+	.text : {
+		KEEP(*(.text.start))
+		*(.text .text.*)
+	} > RAM
+
+	.rodata : ALIGN(8) {
+		*(.rodata .rodata.*)
+		*(.srodata .srodata.*)
+	} > RAM
+
+	/* loaded data; tohost/fromhost are here so the loader writes them as 0 */
+	.data : ALIGN(64) {
+		*(.htif)
+		*(.data .data.*)
+		__global_pointer$ = . + 0x800;
+		*(.sdata .sdata.*)
+	} > RAM
+
+	.bss (NOLOAD) : ALIGN(8) {
+		__bss_start = .;
+		*(.sbss .sbss.*)
+		*(.bss .bss.*)
+		*(COMMON)
+		. = ALIGN(8);
+		__bss_end = .;
+	} > RAM
+
+	/* main() until the scheduler starts, then unused (tasks have their own);
+	 * bare metal (FRTOS_NO_KERNEL): the PQC tests' stack */
+	.boot_stack (NOLOAD) : ALIGN(16) {
+		__boot_stack_bottom = .;
+		. += @FRTOS_BOOT_STACK@;
+		__boot_stack_top = .;
+	} > RAM
+
+	_image_ram_end = .;
+}

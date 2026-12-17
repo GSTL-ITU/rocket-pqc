@@ -2,6 +2,15 @@
 
 mainmenu "rocket-pqc application"
 
+config APP_ISOLATION_TEST
+	bool "Run the user-mode isolation test (M1)"
+	depends on USERSPACE
+	default y
+	help
+	  Two user threads in separate memory domains; the spy must fault.
+	  Needs CONFIG_USERSPACE. Off (with userspace off, app/conf/nouser.conf),
+	  the image is the RTOS-comparison build: Zephyr without isolation.
+
 config APP_PQC_KAT
 	bool "Run the PQC harnesses after the isolation test (M4)"
 	default y

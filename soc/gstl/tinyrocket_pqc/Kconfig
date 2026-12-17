@@ -4,7 +4,9 @@ config SOC_TINYROCKET_PQC
 	select RISCV
 	select RISCV_PRIVILEGED
 	select RISCV_HAS_PLIC
-	select RISCV_PMP
+	# imply, not select: the boards turn it on (defconfig); off only for the
+	# core without PMP (app/conf/nopmp.conf, docs/FREERTOS.md)
+	imply RISCV_PMP
 	select RISCV_SOC_HAS_GP_RELATIVE_ADDRESSING
 	select INCLUDE_RESET_VECTOR
 	# sys_poweroff() ends the simulation (HTIF tohost, htif.c)

@@ -5,8 +5,8 @@ cmake_minimum_required(VERSION 3.28)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(rocket_pqc)
 
-target_sources(app PRIVATE
-  src/main.c
+target_sources(app PRIVATE src/main.c)
+target_sources_ifdef(CONFIG_APP_ISOLATION_TEST app PRIVATE
   src/isolation.c
   src/pmp_dump.c
 )

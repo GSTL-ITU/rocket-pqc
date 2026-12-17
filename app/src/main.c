@@ -52,7 +52,11 @@ int main(void)
 	printk("rocket-pqc: misa 0x%08lx (rv%d%s), U-mode %s\n", misa,
 	       (int)(8 * sizeof(long)), ext, (misa & (1UL << ('u' - 'a'))) ? "yes" : "no");
 
-	int ret = isolation_test();
+	int ret = 0;
+
+#ifdef CONFIG_APP_ISOLATION_TEST
+	ret = isolation_test();
+#endif
 
 	if (IS_ENABLED(CONFIG_APP_PQC_KAT)) {
 		ret |= pqc_kat();

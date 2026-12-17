@@ -6,3 +6,7 @@
 	path = hw/chipyard
 	url = https://github.com/GSTL-ITU/chipyard.git
 	update = none
+[submodule "lib/FreeRTOS-Kernel"]
+	path = lib/FreeRTOS-Kernel
+	url = https://github.com/FreeRTOS/FreeRTOS-Kernel.git
+	shallow = true

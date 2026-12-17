@@ -69,7 +69,7 @@ endif
 
 .PHONY: help docker-build docker-build-full shell shell-full tool-versions ws build run-qemu check-qemu clean pqc-native \
         hw-setup hw-verilog hw-sim hw-run check-hw fpga-verilog fpga-bitstream fpga-program check-fpga \
-        uart-tsi check-fpga-tsi
+        uart-tsi check-fpga-tsi freertos-build check-qemu-freertos check-fpga-tsi-freertos
 
 help:
 	@echo "make docker-build       Build the $(ZEPHYR_IMAGE) image (Zephyr $(ZEPHYR_VERSION))"
@@ -92,6 +92,9 @@ help:
 	@echo "make fpga-program       Program the Nexys Video over JTAG (host Vivado)"
 	@echo "make check-fpga         Program, read the USB-UART, look for: $(EXPECT)"
 	@echo "make check-fpga-tsi     UART-TSI variant: program, load zephyr.elf with uart_tsi, check"
+	@echo "make freertos-build     FreeRTOS PQC build (freertos/) for FRTOS_BOARD=$(FRTOS_BOARD) into $(FRTOS_BUILD)"
+	@echo "make check-qemu-freertos   ... on QEMU virt, look for: PQC KAT: PASS"
+	@echo "make check-fpga-tsi-freertos ... on the Nexys Video over UART-TSI (TSI bitstream, no rebuild)"
 	@echo "BOARD=$(BOARD) APP=$(APP) BUILD=$(BUILD)"
 
 docker-build:
@@ -142,6 +145,49 @@ check-qemu:
 
 clean:
 	rm -rf build
+
+# ---- FreeRTOS (freertos/, docs/FREERTOS.md) ----------------------------------
+
+# FRTOS_BOARD: qemu_virt or nexys_video_tsi; FRTOS_ARGS: extra CMake options,
+# e.g. -DFRTOS_PQC_OPT=-Os -DFRTOS_RAM_KIB=128 -DFRTOS_TIME_SLICING=OFF.
+# --fresh: every build has exactly the options given (no leftovers in the cache)
+FRTOS_BOARD  ?= qemu_virt
+FRTOS_BUILD  ?= build/freertos-$(FRTOS_BOARD)
+FRTOS_ARGS   ?=
+FRTOS_ELF     = $(FRTOS_BUILD)/freertos.elf
+QEMU_RV32     = $$ZEPHYR_SDK_INSTALL_DIR/hosttools/sysroots/x86_64-pokysdk-linux/usr/bin/qemu-system-riscv32
+
+freertos-build:
+	$(RUN) sh -c 'cmake --fresh -S freertos -B $(FRTOS_BUILD) -G Ninja -DFRTOS_BOARD=$(FRTOS_BOARD) $(FRTOS_ARGS) >/dev/null \
+	    && ninja -C $(FRTOS_BUILD)'
+
+# QEMU with the options of Zephyr's qemu_riscv32 (its build.ninja), so that
+# minstret counts instructions (-icount) as in the Zephyr run; QEMU ends the
+# run itself (SiFive test device), the timeout only catches a hang
+QEMU_FRTOS_OPTS = -machine virt -bios none -m 256 \
+    -cpu rv32i,i=on,m=on,a=on,f=on,d=on,c=on,zicsr=on,zifencei=on,zkr=on,pmp=on,u=on \
+    -nographic -icount shift=6,align=off,sleep=off -rtc clock=vm -no-reboot -net none
+check-qemu-freertos: FRTOS_BOARD = qemu_virt
+check-qemu-freertos: EXPECT = PQC KAT: PASS
+check-qemu-freertos: freertos-build
+	$(RUN) sh -c 'timeout $(QEMU_TIMEOUT) $(QEMU_RV32) $(QEMU_FRTOS_OPTS) \
+	        -kernel $(FRTOS_ELF) </dev/null >$(FRTOS_BUILD)/qemu.log 2>&1; \
+	    cat $(FRTOS_BUILD)/qemu.log; \
+	    $(call check_log,$(FRTOS_BUILD)/qemu.log)'
+
+# the UART-TSI bitstream of check-fpga-tsi loads any ELF: no Vivado run
+check-fpga-tsi-freertos: FRTOS_BOARD = nexys_video_tsi
+check-fpga-tsi-freertos: EXPECT = PQC KAT: PASS
+check-fpga-tsi-freertos: uart-tsi freertos-build
+	@test -n "$(FPGA_TTY)" || { echo "no FT232R USB-UART found (FPGA_TTY)"; exit 1; }
+	$(MAKE) --no-print-directory fpga-program FPGA_CONFIG=$(FPGA_TSI_CONFIG) \
+	    > $(FRTOS_BUILD)/program.log 2>&1 || { tail $(FRTOS_BUILD)/program.log; exit 1; }
+	$(DOCKER_FULL_OPTS) --device $(realpath $(FPGA_TTY)) $(FULL_IMAGE) bash -c 'source hw/env.sh && \
+	    timeout $(FPGA_TSI_TIMEOUT) $(UART_TSI) +tty=$(realpath $(FPGA_TTY)) \
+	        $(FRTOS_ELF) > $(FRTOS_BUILD)/uart.log 2>&1; \
+	    rc=$$?; cat $(FRTOS_BUILD)/uart.log; \
+	    if [ $$rc -ne 0 ]; then echo "CHECK FAIL: uart_tsi exit $$rc"; exit 1; fi; \
+	    $(call check_log,$(FRTOS_BUILD)/uart.log)'
 
 # ---- hardware (full image) -------------------------------------------------
 
