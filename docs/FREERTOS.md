@@ -1,5 +1,10 @@
 # FreeRTOS vs Zephyr on the low-end core: status and lab handoff
 
+> Update 2026-12-17 (lab PC): merged into `main`; the board runs of L2 and the memory
+> comparison of L5 are now the configuration matrix of [EVALUATION.md](EVALUATION.md)
+> (`make overnight`), with each configuration preloaded on its smallest core. The latency
+> suite (L4) is still open. The sections below are the home PC's record.
+
 State on 2026-12-17, branch `freertos`. Initial four-way results: see "Initial results" below. This file is the single record of the FreeRTOS work:
 why it exists, what was done on the home PC, what it showed so far, and what to run next on
 the lab PC (which has the Nexys Video and the `build/eval` results).

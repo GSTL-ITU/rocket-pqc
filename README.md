@@ -11,7 +11,7 @@ core (RV32, M+U mode, PMP), built with [Chipyard](https://github.com/ucb-bar/chi
 It is the Rocket counterpart of [ibex-pqc](https://github.com/GSTL-ITU/ibex-pqc) and
 [cva6-pqc](https://github.com/GSTL-ITU/cva6-pqc).
 
-## 🟡 Current Status: M4 in progress: ML-KEM-768 and ML-DSA-44 pass their known-answer tests under Zephyr on the Nexys Video
+## 🟡 Current Status: M5 started: TLS 1.3 in its own user-mode domain on the Nexys Video; five-way comparison (bare metal, FreeRTOS, Zephyr, Zephyr + U-mode, + TLS) in [docs/EVALUATION.md](docs/EVALUATION.md)
 
 | Milestone | Goal | Status |
 |---|---|---|
@@ -19,8 +19,9 @@ It is the Rocket counterpart of [ibex-pqc](https://github.com/GSTL-ITU/ibex-pqc)
 | M1 | User-mode isolation demo on QEMU (`ISOLATION TEST: PASS`) | ✅ |
 | M2 | TinyRocket variant (U-mode, 8 PMPs, larger scratchpad), board port, M1 in RTL simulation | ✅ |
 | M3 | FPGA (Digilent Nexys Video): synthesis cost of U-mode and the scratchpad, M1 on the board | ✅ |
-| M4 | PQC library under Zephyr (ML-KEM-768, ML-DSA-44): known answers on QEMU and the board; then the crypto in its own user-mode domain | 🟡 |
-| M5 | TLS with the PQC algorithms | ⬜ |
+| M4 | PQC library under Zephyr (ML-KEM-768, ML-DSA-44): known answers on QEMU and the board; then the crypto in its own user-mode domain | ✅ |
+| M5 | TLS with the PQC algorithms: TLS 1.3 (classical) in its own user-mode domain on the board ✅; PQC key exchange and signatures in Mbed TLS ⬜ | 🟡 |
+| Eval | Bare metal vs FreeRTOS vs Zephyr vs Zephyr + U-mode (+ TLS): time, RAM, area per configuration ([docs/EVALUATION.md](docs/EVALUATION.md)) | ✅ |
 
 Steps, acceptance and the expected UART output of every milestone: [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -28,21 +29,26 @@ Steps, acceptance and the expected UART output of every milestone: [docs/ROADMAP
 .
 ├── west.yml            west manifest: Zephyr v4.5.0 + mbedtls, tf-psa-crypto, picolibc
 ├── zephyr/module.yml   makes this repository a Zephyr module (boards/, soc/, dts/ are found by the build)
-├── app/                the Zephyr application: isolation test and PMP map (M1), PQC known-answer tests (M4)
+├── app/                the Zephyr application: isolation test and PMP map (M1), PQC known-answer tests (M4), TLS test (M5)
+│   ├── conf/           overlays: nouser/nopmp (Zephyr without isolation), tls, scratchpad sizes
 │   └── pqc/            glue for lib/common-pqc-lib-riscv: source lists, bench platform header, native reference build
+├── freertos/           the same tests under FreeRTOS, and bare metal (docs/FREERTOS.md)
 ├── boards/             out-of-tree Zephyr boards for the Rocket core: simulation (M2), Nexys Video (M3)
 ├── soc/                their SoC; HTIF (tohost) ends the simulation, optional HTIF console
 ├── dts/                the SoC's devicetree, shared by the boards
 ├── hw/
 │   ├── chipyard/       submodule: GSTL-ITU/chipyard (fork of ucb-bar/chipyard 1.15.0; rocket-chip comes with it)
-│   ├── configs/        our Chipyard configs (M2), FPGA configs for the Nexys Video (M3)
-│   └── fpga/           scratchpad preload, JTAG programming, cost table (M3)
+│   ├── configs/        our Chipyard configs (M2), FPGA configs for the Nexys Video (M3, evaluation cores)
+│   ├── eval/           results tables and dashboard data of the configuration matrix
+│   └── fpga/           scratchpad preload, JTAG programming, UART capture, cost table (M3)
 ├── lib/
-│   └── common-pqc-lib-riscv/  submodule: GSTL-ITU/common-pqc-lib-riscv (dev): ML-KEM, ML-DSA, ...
+│   ├── common-pqc-lib-riscv/  submodule: GSTL-ITU/common-pqc-lib-riscv (dev): ML-KEM, ML-DSA, ...
+│   └── FreeRTOS-Kernel/       submodule: FreeRTOS-Kernel V11.3.3
 ├── docker/Dockerfile   tool images: zephyr, full (= zephyr + Chipyard prerequisites)
 ├── .devcontainer/      VS Code Dev Containers: zephyr, full
-├── Makefile            docker-build, shell, ws, build, run-qemu, check-qemu, hw-*, check-hw, fpga-*, check-fpga
-└── docs/               ROADMAP.md (milestones), DEVELOPMENT.md (decisions, verified facts, pitfalls)
+├── Makefile            docker-build, shell, ws, build, run-qemu, check-qemu, hw-*, check-hw, fpga-*, check-fpga, freertos-*, cfg-*, matrix, overnight
+└── docs/               ROADMAP.md (milestones), DEVELOPMENT.md (decisions, verified facts, pitfalls),
+                        EVALUATION.md (the five-way comparison), FREERTOS.md (the FreeRTOS port)
 ```
 
 ## Host requirements
@@ -66,7 +72,7 @@ want the editor integration). Every other tool is in the images.
 ```sh
 git clone git@github.com:GSTL-ITU/rocket-pqc.git
 cd rocket-pqc
-git submodule update --init lib/common-pqc-lib-riscv
+git submodule update --init lib/common-pqc-lib-riscv lib/FreeRTOS-Kernel
 ```
 
 Do not use `git clone --recursive` for Chipyard: it has dozens of nested submodules
@@ -130,6 +136,11 @@ make check-fpga     # program over JTAG, read the USB-UART for 10 s, look for "I
 | `make fpga-program` | Program the bitstream over JTAG (host Vivado) |
 | `make check-fpga` | Program, read the USB-UART (`FPGA_TTY`), check for `ISOLATION TEST: PASS` |
 | `make check-fpga-tsi` | Alternative: UART-TSI bitstream; `uart_tsi` loads the ELF over the USB-UART (~5 min) |
+| `make freertos-build` / `check-qemu-freertos` | The FreeRTOS (or, `FRTOS_ARGS=-DFRTOS_NO_KERNEL=ON`, bare-metal) build / on QEMU |
+| `make cfg CFG=<cfg>` | One configuration of the evaluation (`bare`, `freertos`, `zephyr`, `zephyr-u`, `zephyr-u-tls`): image, bitstream with it preloaded, board run, check; `cfg-sw`, `cfg-bit`, `cfg-run`, `cfg-qemu` for the steps |
+| `make matrix` / `matrix-qemu` | Every configuration on the board / on QEMU |
+| `make overnight` | Both in the background (`build/matrix.log`, ~30 min), then `make results` |
+| `make results` | Tables of the matrix: `build/results/results.{json,md}` |
 
 The containers are limited to 8 CPUs and 6 GB (zephyr) / 12 GB (full) of RAM: `CPUS`,
 `MEMLIM`, `MEMLIM_FULL`, `HW_JOBS`, `HW_JAVA_HEAP` change that.

@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Zicntr (cycle, instret readable outside M-mode), which QEMU's bare "rv32i"
+ * CPU only has when asked for (Zephyr builds -cpu from this list): the PQC
+ * user thread reads its counters (app/pqc/bench_zephyr.h; main() sets
+ * mcounteren/scounteren). The rest is Zephyr's list.
+ */
+/ {
+	cpus {
+		cpu@0 {
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zicsr", "zifencei", "zkr",
+					       "zicntr";
+		};
+	};
+};

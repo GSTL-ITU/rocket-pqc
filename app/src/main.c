@@ -18,11 +18,13 @@
 
 #include "isolation.h"
 #include "pqc_kat.h"
+#include "tls_test.h"
 
 /*
  * How much of main()'s stack the harnesses used. The stack is larger than
  * CONFIG_MAIN_STACK_SIZE when the PMP needs power-of-two regions.
  */
+#if defined(CONFIG_APP_PQC_KAT) && !defined(CONFIG_APP_PQC_USER)
 static void print_main_stack_use(void)
 {
 	size_t size = k_current_get()->stack_info.size;
@@ -33,6 +35,7 @@ static void print_main_stack_use(void)
 		       (unsigned int)(size - unused), (unsigned int)size);
 	}
 }
+#endif
 
 int main(void)
 {
@@ -58,10 +61,33 @@ int main(void)
 	ret = isolation_test();
 #endif
 
-	if (IS_ENABLED(CONFIG_APP_PQC_KAT)) {
-		ret |= pqc_kat();
-		print_main_stack_use();
+#if defined(CONFIG_USERSPACE)
+	/*
+	 * User threads (PQC, TLS) read the cycle and instret counters.
+	 * Zephyr 4.5 sets mcounteren only on secondary harts
+	 * (z_riscv_counteren_init() is called from smp.c), so main() does it,
+	 * with scounteren on a core that has S-mode (QEMU; the Rocket core
+	 * here has none).
+	 */
+	csr_write(mcounteren, 0x5);
+	if (misa & (1UL << ('s' - 'a'))) {
+		csr_write(scounteren, 0x5);
 	}
+#endif
+
+#if defined(CONFIG_APP_PQC_USER)
+	ret |= pqc_kat_user();
+#elif defined(CONFIG_APP_PQC_KAT)
+	ret |= pqc_kat();
+	print_main_stack_use();
+#endif
+
+#ifdef CONFIG_APP_TLS
+	ret |= tls_test();
+#endif
+
+	/* the host's board check (Makefile) stops reading at this line */
+	printk("rocket-pqc: run end, exit %d\n", ret != 0);
 
 	if (IS_ENABLED(CONFIG_POWEROFF)) {
 		sys_poweroff();

@@ -1,0 +1,6 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Scratchpad of 1024 KiB (the core's WithPQCTinyCore(scratchpadKiB = 1024)):
+ * the link fails when the image does not fit. Makefile: CFG_<cfg>_SPAD. */
+&dtim {
+	reg = <0x80000000 0x100000>;
+};

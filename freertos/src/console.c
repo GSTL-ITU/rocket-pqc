@@ -11,6 +11,13 @@
  * block; tohost = (code << 1) | 1 ends the run. Only the low word of the
  * 64-bit tohost is written (one store), so fesvr never sees half a command.
  *
+ * Nexys Video, preloaded (nexys_video): SiFive UART (txdata bit 31 = FIFO
+ * full); the divisor is set on first use, as Zephyr's driver does from
+ * current-speed. No exit: the end line, then wait.
+ *
+ * Every board prints "rocket-pqc: run end, exit <code>" last, as the Zephyr
+ * app does, so the host knows when a run is over.
+ *
  * Characters go out with interrupts off, as Zephyr's printk hook does
  * (irq_lock): the tick interrupt cannot split a line.
  */
@@ -55,6 +62,11 @@ static inline void irq_unlock(unsigned long key)
 	__asm__ volatile("csrs mstatus, %0" ::"r"(key));
 }
 
+static void end_line(int code)
+{
+	cprintf("rocket-pqc: run end, exit %d\n", code);
+}
+
 #if defined(BOARD_NS16550_BASE)
 
 #define THR 0
@@ -76,6 +88,7 @@ void board_exit(int code)
 {
 	volatile uint32_t *test = (volatile uint32_t *)BOARD_SIFIVE_TEST;
 
+	end_line(code);
 	irq_lock();
 	*test = code == 0 ? 0x5555 : (((uint32_t)code << 16) | 0x3333);
 	for (;;) {
@@ -128,11 +141,48 @@ void board_putc(char c)
 
 void board_exit(int code)
 {
+	end_line(code);
 	irq_lock();
 	htif_flush();
 	fromhost = 0;
 	htif_send(((uint32_t)(code != 0) << 1) | 1);
 	for (;;) {
+	}
+}
+
+#elif defined(BOARD_SIFIVE_UART)
+
+#define UART_TXDATA 0x00
+#define UART_TXCTRL 0x08
+#define UART_DIV    0x18
+
+static inline volatile uint32_t *uart_reg(unsigned int off)
+{
+	return (volatile uint32_t *)(BOARD_SIFIVE_UART + off);
+}
+
+void board_putc(char c)
+{
+	static int ready;
+	unsigned long key = irq_lock();
+
+	if (!ready) {
+		*uart_reg(UART_DIV) = BOARD_CPU_HZ / BOARD_UART_BAUD - 1;
+		*uart_reg(UART_TXCTRL) = 1; /* txen, one stop bit */
+		ready = 1;
+	}
+	while (*uart_reg(UART_TXDATA) & 0x80000000u) {
+	}
+	*uart_reg(UART_TXDATA) = (uint8_t)c;
+	irq_unlock(key);
+}
+
+void board_exit(int code)
+{
+	end_line(code);
+	irq_lock();
+	for (;;) {
+		__asm__ volatile("wfi");
 	}
 }
 

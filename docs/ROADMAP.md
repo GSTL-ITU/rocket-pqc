@@ -300,12 +300,35 @@ see above.
 
 ### M4b: the crypto in its own domain
 
-Then the crypto code and the keys move into their own user-mode domain (M1 pattern):
-other threads use them only through an API, and still fault on direct access.
+The PQC harnesses run in a user thread (`K_USER`) in their own memory domain
+(`CONFIG_APP_PQC_USER`, default with userspace; `app/src/pqc_user.c`): its partition
+`pqc_part` holds the PQC libraries' globals (keys, state) and the digest check's state,
+plus picolibc's partition; the stack is the thread's own (64 KiB). Every other user
+thread faults on them, as the isolation test's spy does on its key. The harnesses read the
+user-mode counters `cycle`/`instret` (`main()` sets `mcounteren`; Zephyr 4.5 does so only
+on secondary harts).
+
+Status: ✅ on QEMU and on the board (`make cfg CFG=zephyr-u`): `ISOLATION TEST: PASS`,
+`PQC KAT: PASS`; 1.5 to 2.4 % more instructions than Zephyr in M-mode (board, Dec 17). Cycles and the
+cost against bare metal, FreeRTOS and Zephyr without isolation: docs/EVALUATION.md.
 
 ## M5: TLS
 
-TLS (Mbed TLS / TF-PSA-Crypto from the west workspace) using the PQC algorithms, first
-between two Zephyr instances or Zephyr and a host on QEMU. Open question, to check
-against the then-current Mbed TLS: which PQC key exchange and signature mechanisms its
-TLS 1.3 stack supports, or how ours plug in.
+TLS (Mbed TLS / TF-PSA-Crypto from the west workspace) using the PQC algorithms.
+
+### M5a: TLS 1.3 in its own user-mode domain ✅
+
+`app/conf/tls.conf`, `app/src/tls_test.c`: a TLS 1.3 client and server in one image,
+records through memory (the core has no network interface), 1 KiB of data after the
+handshake; X25519, ECDSA P-256 certificate from a test CA (`app/src/tls_certs.c`),
+AES-128-GCM. Mbed TLS, its heap, both ends' contexts and the server's private key are in
+the TLS thread's domain (`tls_part`); a spy thread in another domain must take a load
+access fault at the key's address. `TLS TEST: PASS` on QEMU and on the board
+(`make cfg CFG=zephyr-u-tls`, 512 KiB core). Numbers: docs/EVALUATION.md.
+
+### M5b: post-quantum TLS ⬜
+
+Checked in the west workspace (Mbed TLS 4.1.1, TF-PSA-Crypto 1.1.1): ML-DSA exists only as
+an experimental PSA driver (not in X.509 or TLS), ML-KEM not at all, and TLS 1.3 has no KEM
+key share. Next: an ML-KEM-768 (and X25519MLKEM768) key share in Mbed TLS's TLS 1.3 code
+with the ML-KEM of `lib/common-pqc-lib-riscv`, then ML-DSA certificates.

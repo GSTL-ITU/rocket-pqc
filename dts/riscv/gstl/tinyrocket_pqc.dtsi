@@ -33,7 +33,9 @@
 			reg = <0>;
 			/* Generated riscv,isa: rv32imaczicsr_zifencei_zihpm_xrocket */
 			riscv,isa-base = "rv32i";
-			riscv,isa-extensions = "i", "m", "a", "c", "zicsr", "zifencei";
+			/* zicntr: Rocket has the user counter CSRs (cycle, instret),
+			 * which the PQC user thread reads (app/pqc/bench_zephyr.h) */
+			riscv,isa-extensions = "i", "m", "a", "c", "zicsr", "zifencei", "zicntr";
 			/*
 			 * Generated: riscv,pmpregions = <8>, riscv,pmpgranularity = <4>.
 			 * Zephyr's riscv binding has no such properties; the SoC sets

@@ -34,9 +34,17 @@ struct pqc_digest {
 int pqc_mlkem768_main(void);
 int pqc_mldsa44_main(void);
 
-static const char *current;               /* scheme whose harness is running */
-static bool seen[ARRAY_SIZE(pqc_expected)];
-static int mismatches;
+/* in the PQC user thread's domain when it runs there (src/pqc_user.c) */
+#ifdef CONFIG_APP_PQC_USER
+#include <zephyr/app_memory/app_memdomain.h>
+#define PQC_BSS K_APP_BMEM(pqc_part)
+#else
+#define PQC_BSS
+#endif
+
+PQC_BSS static const char *current;       /* scheme whose harness is running */
+PQC_BSS static bool seen[ARRAY_SIZE(pqc_expected)];
+PQC_BSS static int mismatches;
 
 static void check_digest(char *args)
 {

@@ -13,7 +13,7 @@ cmake_minimum_required(VERSION 3.20)
 set(CMAKE_TOOLCHAIN_FILE ${CMAKE_CURRENT_LIST_DIR}/cmake/zephyr-sdk.cmake)
 project(rocket_pqc_freertos C ASM)
 
-set(FRTOS_BOARD qemu_virt CACHE STRING "qemu_virt or nexys_video_tsi (include/board.h)")
+set(FRTOS_BOARD qemu_virt CACHE STRING "qemu_virt, nexys_video_tsi or nexys_video (include/board.h)")
 set(FRTOS_RAM_KIB 512 CACHE STRING "RAM length in KiB; the link fails if the image does not fit")
 set(FRTOS_PQC_OPT -O3 CACHE STRING "optimization flag of the PQC library (CONFIG_APP_PQC_OPTIMIZATION)")
 set(FRTOS_OPT -Os CACHE STRING "optimization flag of the kernel and the app (Zephyr: -Os)")

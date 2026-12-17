@@ -257,7 +257,10 @@ FPGA_ENV             = mkdir -p build/udev-stub && \
 FPGA_MAKE            = make -C hw/chipyard/fpga -j$(HW_JOBS) SUB_PROJECT=nexysvideo \
                        CONFIG=$(FPGA_CONFIG) CONFIG_PACKAGE=$(FPGA_CONFIG_PACKAGE) \
                        JAVA_HEAP_SIZE=$(HW_JAVA_HEAP)
-FPGA_SPAD_INIT       = $(if $(FPGA_BOARD),python3 hw/fpga/spad_init.py $(FPGA_GEN) $(FPGA_BUILD)/zephyr/zephyr.elf,true)
+# the ELF preloaded into the scratchpad: FPGA_BOARD's Zephyr build, or any
+# other image (the configuration matrix passes FPGA_BOARD= FPGA_ELF=...)
+FPGA_ELF            ?= $(if $(FPGA_BOARD),$(FPGA_BUILD)/zephyr/zephyr.elf)
+FPGA_SPAD_INIT       = $(if $(FPGA_ELF),python3 hw/fpga/spad_init.py $(FPGA_GEN) $(FPGA_ELF),true)
 
 fpga-verilog:
 	$(RUN_FPGA) bash -c '$(FPGA_ENV) && $(FPGA_MAKE) verilog'
@@ -323,3 +326,157 @@ check-fpga-tsi: uart-tsi
 	    rc=$$?; cat build/$(FPGA_TSI_BOARD)/uart.log; \
 	    if [ $$rc -ne 0 ]; then echo "CHECK FAIL: uart_tsi exit $$rc"; exit 1; fi; \
 	    $(call check_log,build/$(FPGA_TSI_BOARD)/uart.log)'
+
+# ---- the configuration matrix (docs/EVALUATION.md) --------------------------
+# Five software configurations, each on the smallest Nexys Video core it runs
+# on, with its program preloaded in the bitstream (SiFive UART console):
+#
+#   bare          FreeRTOS tree without the kernel   no PMP, M only, 128 KiB
+#   freertos      FreeRTOS                           no PMP, M only, 128 KiB
+#   zephyr        Zephyr, no userspace, no PMP       no PMP, M only, 128 KiB
+#   zephyr-u      Zephyr + userspace: PQC in its     8 PMPs, M+U,    512 KiB
+#                 own user-mode domain
+#   zephyr-u-tls  zephyr-u + TLS 1.3 (Mbed TLS) in   8 PMPs, M+U,    512 KiB
+#                 its own user-mode domain
+#
+#   make cfg CFG=<cfg>      image, bitstream, board run (cfg-sw, cfg-bit, cfg-run)
+#   make cfg-qemu CFG=<cfg> the image's QEMU counterpart (no board needed)
+#   make matrix             every configuration, then make results
+#   make matrix-qemu        every configuration's QEMU counterpart
+#   make overnight          both in the background, log in build/matrix.log
+#   make results            tables from build/cfg/*: build/results/results.{json,md}
+#
+# Everything of a configuration lands in build/cfg/<cfg>/: image.elf, size.txt,
+# bit/ (bitstream, Vivado reports), uart.log.
+
+CONFIGS ?= bare freertos zephyr zephyr-u zephyr-u-tls
+CFG     ?= freertos
+# the PQC library's optimization in every configuration: -Os is the fastest
+# on TinyRocket (docs/ROADMAP.md, M4a)
+PQC_OPT ?= -Os
+
+CFG_bare_OS           = freertos
+CFG_bare_ARGS         = -DFRTOS_NO_KERNEL=ON
+CFG_bare_CORE         = TinyRocketPQCNoPMP128KNexysVideoConfig
+CFG_bare_SPAD         = 128
+CFG_freertos_OS       = freertos
+CFG_freertos_ARGS     = -DFRTOS_TIME_SLICING=OFF
+CFG_freertos_CORE     = TinyRocketPQCNoPMP128KNexysVideoConfig
+CFG_freertos_SPAD     = 128
+CFG_zephyr_OS         = zephyr
+CFG_zephyr_ARGS       = -DEXTRA_CONF_FILE=conf/nopmp.conf
+CFG_zephyr_CORE       = TinyRocketPQCNoPMP128KNexysVideoConfig
+CFG_zephyr_SPAD       = 128
+CFG_zephyr-u_OS       = zephyr
+CFG_zephyr-u_ARGS     =
+CFG_zephyr-u_CORE     = TinyRocketPQC256KNexysVideoConfig
+CFG_zephyr-u_SPAD     = 256
+CFG_zephyr-u-tls_OS   = zephyr
+CFG_zephyr-u-tls_ARGS = -DEXTRA_CONF_FILE=conf/tls.conf
+CFG_zephyr-u-tls_CORE = TinyRocketPQCNexysVideoConfig
+CFG_zephyr-u-tls_SPAD = 512
+
+CFG_OS    = $(CFG_$(CFG)_OS)
+CFG_ARGS  = $(CFG_$(CFG)_ARGS)
+CFG_CORE  = $(CFG_$(CFG)_CORE)
+CFG_SPAD  = $(CFG_$(CFG)_SPAD)
+CFG_DIR   = build/cfg/$(CFG)
+CFG_ELF   = $(CFG_DIR)/image.elf
+CFG_GEN   = hw/chipyard/fpga/generated-src/chipyard.fpga.nexysvideo.NexysVideoHarness.$(CFG_CORE)
+# what the run must print: the PQC verdict, and each configuration's own
+CFG_EXPECT = PQC KAT: PASS$(if $(filter zephyr-u%,$(CFG)),;ISOLATION TEST: PASS)$(if $(filter %-tls,$(CFG)),;TLS TEST: PASS)
+CFG_TIMEOUT ?= 120
+SDK_BIN      = $$ZEPHYR_SDK_INSTALL_DIR/gnu/riscv64-zephyr-elf/bin/riscv64-zephyr-elf
+
+.PHONY: cfg cfg-sw cfg-bit cfg-run cfg-qemu cfg-check matrix matrix-qemu overnight results
+
+cfg-check:
+	@test -n "$(CFG_OS)" || { echo "CFG=$(CFG): not one of $(CONFIGS)"; exit 1; }
+
+# the image for the preloaded Nexys Video core, linked for its scratchpad
+# (the link fails if it does not fit), and its size
+cfg-sw: cfg-check
+	@mkdir -p $(CFG_DIR)
+ifeq ($(CFG_OS),freertos)
+	$(MAKE) --no-print-directory freertos-build FRTOS_BOARD=nexys_video FRTOS_BUILD=$(CFG_DIR)/sw \
+	    FRTOS_ARGS="$(CFG_ARGS) -DFRTOS_PQC_OPT=$(PQC_OPT) -DFRTOS_RAM_KIB=$(CFG_SPAD)"
+	cp $(CFG_DIR)/sw/freertos.elf $(CFG_ELF)
+else
+	$(MAKE) --no-print-directory build BOARD=tinyrocket_pqc_nexys_video BUILD=$(CFG_DIR)/sw \
+	    WEST_ARGS='$(CFG_ARGS) -DEXTRA_DTC_OVERLAY_FILE=conf/spad$(CFG_SPAD)k.overlay -DCONFIG_APP_PQC_OPTIMIZATION=\"$(PQC_OPT)\"'
+	cp $(CFG_DIR)/sw/zephyr/zephyr.elf $(CFG_ELF)
+endif
+	$(RUN) sh -c '$(SDK_BIN)-size $(CFG_ELF) > $(CFG_DIR)/size.txt && \
+	    $(SDK_BIN)-nm $(CFG_ELF) | grep " _image_ram_end$$" >> $(CFG_DIR)/size.txt'
+	echo "spad_kib $(CFG_SPAD)" >> $(CFG_DIR)/size.txt
+	@$(RUN) sh -c '$(SDK_BIN)-nm $(CFG_ELF) | grep -q "^80000100 T __pqc_text_start$$"' || \
+	    { echo "$(CFG): PQC code is not at 0x80000100 (app/pqc-text.ld, freertos/link.ld.in)"; exit 1; }
+	@cat $(CFG_DIR)/size.txt
+
+# bitstream of the configuration's core with its image in the scratchpad;
+# the bitstream and Vivado's reports are copied out (several configurations
+# share a core, i.e. Chipyard's output directory)
+cfg-bit: cfg-check
+	@test -f $(CFG_ELF) || { echo "$(CFG_ELF) missing: make cfg-sw CFG=$(CFG)"; exit 1; }
+	$(MAKE) --no-print-directory fpga-bitstream FPGA_CONFIG=$(CFG_CORE) FPGA_BOARD= FPGA_ELF=$(CFG_ELF)
+	mkdir -p $(CFG_DIR)/bit
+	cp $(CFG_GEN)/obj/NexysVideoHarness.bit $(CFG_GEN)/obj/report/utilization.txt \
+	    $(CFG_GEN)/obj/report/timing.txt $(CFG_DIR)/bit/
+	cp build/fpga-$(CFG_CORE).log $(CFG_DIR)/bit/vivado.log
+	echo $(CFG_CORE) > $(CFG_DIR)/bit/core.txt
+
+# program the board, read the UART until the run's end line, check
+cfg-run: EXPECT = $(CFG_EXPECT)
+cfg-run: cfg-check
+	@test -n "$(FPGA_TTY)" || { echo "no FT232R USB-UART found (FPGA_TTY)"; exit 1; }
+	@test -f $(CFG_DIR)/bit/NexysVideoHarness.bit || { echo "no bitstream: make cfg-bit CFG=$(CFG)"; exit 1; }
+	hw/fpga/uart_capture.sh $(FPGA_TTY) $(CFG_DIR)/uart.raw $(CFG_TIMEOUT) \
+	    $(MAKE) --no-print-directory fpga-program FPGA_BIT=$(CFG_DIR)/bit/NexysVideoHarness.bit \
+	    > $(CFG_DIR)/program.log 2>&1 || { tail $(CFG_DIR)/program.log; true; }
+	@tr -d '\r' < $(CFG_DIR)/uart.raw > $(CFG_DIR)/uart.log; cat $(CFG_DIR)/uart.log
+	@$(call check_log,$(CFG_DIR)/uart.log)
+
+cfg: cfg-sw cfg-bit cfg-run
+
+# QEMU counterpart of a configuration (instruction counts only): the FreeRTOS
+# tree on virt, Zephyr on qemu_riscv32 (QEMU's SoC always has the PMP, so
+# "zephyr" runs as nouser.conf there)
+cfg-qemu: cfg-check
+ifeq ($(CFG_OS),freertos)
+	$(MAKE) --no-print-directory check-qemu-freertos FRTOS_BUILD=$(CFG_DIR)/qemu \
+	    FRTOS_ARGS="$(CFG_ARGS) -DFRTOS_PQC_OPT=$(PQC_OPT)" QEMU_TIMEOUT=120
+else
+	$(MAKE) --no-print-directory build BUILD=$(CFG_DIR)/qemu \
+	    WEST_ARGS='$(subst nopmp,nouser,$(CFG_ARGS)) -DCONFIG_APP_PQC_OPTIMIZATION=\"$(PQC_OPT)\"'
+	$(MAKE) --no-print-directory check-qemu BUILD=$(CFG_DIR)/qemu QEMU_TIMEOUT=120 EXPECT='$(CFG_EXPECT)'
+endif
+
+# every configuration, one after the other (one Vivado run at a time); a
+# failing configuration does not stop the others
+matrix:
+	@mkdir -p build
+	@for c in $(CONFIGS); do \
+	    echo "=== $$c: start $$(date '+%F %T')"; \
+	    if $(MAKE) --no-print-directory cfg CFG=$$c > build/cfg-$$c.log 2>&1; \
+	    then echo "=== $$c: PASS $$(date '+%T')"; else echo "=== $$c: FAIL, see build/cfg-$$c.log"; fi; \
+	done
+	$(MAKE) --no-print-directory results
+
+# the QEMU counterparts of every configuration (instruction counts, verdicts)
+matrix-qemu:
+	@mkdir -p build
+	@for c in $(CONFIGS); do \
+	    if $(MAKE) --no-print-directory cfg-qemu CFG=$$c > build/cfg-$$c-qemu.log 2>&1; \
+	    then echo "=== $$c (QEMU): PASS"; else echo "=== $$c (QEMU): FAIL, see build/cfg-$$c-qemu.log"; fi; \
+	done
+
+# everything, detached from the terminal (survives logging out): QEMU pass,
+# then every configuration on the board, then the tables. ~40 min.
+overnight:
+	@mkdir -p build
+	nohup sh -c '$(MAKE) --no-print-directory matrix-qemu CONFIGS="$(CONFIGS)"; \
+	    $(MAKE) --no-print-directory matrix CONFIGS="$(CONFIGS)"' > build/matrix.log 2>&1 &
+	@echo "started; follow with: tail -f build/matrix.log"
+
+results:
+	python3 hw/eval/results.py $(CONFIGS)

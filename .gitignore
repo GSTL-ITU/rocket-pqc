@@ -5,3 +5,6 @@ twister-out*/
 # Python
 __pycache__/
 *.pyc
+
+# Vivado scratch directories
+.Xil/

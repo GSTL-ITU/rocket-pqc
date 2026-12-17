@@ -56,6 +56,14 @@ class TinyRocketPQCNexysVideoConfig extends Config(
   new rocketpqc.WithPQCTinyCore(scratchpadKiB = 512, nPMPs = 8) ++
   new chipyard.TinyRocketConfig)
 
+/** The same with a 256 KiB scratchpad: Zephyr + U-mode without TLS. */
+class TinyRocketPQC256KNexysVideoConfig extends Config(
+  new WithPQCNexysVideoTweaks ++
+  new rocketpqc.WithResetVector(0x80000000L) ++
+  new chipyard.config.WithBroadcastManager ++
+  new rocketpqc.WithPQCTinyCore(scratchpadKiB = 256, nPMPs = 8) ++
+  new chipyard.TinyRocketConfig)
+
 /** The same with a 1 MiB scratchpad (~256 of the XC7A200T's 365 RAMB36). */
 class TinyRocketPQC1MiBNexysVideoConfig extends Config(
   new WithPQCNexysVideoTweaks ++
@@ -84,4 +92,23 @@ class TinyRocketPQCNexysVideoTSIConfig extends Config(
   new chipyard.fpga.nexysvideo.WithTinyNexysVideoTweaks ++
   new chipyard.config.WithBroadcastManager ++
   new rocketpqc.WithPQCTinyCore(scratchpadKiB = 512, nPMPs = 8) ++
+  new chipyard.TinyRocketConfig)
+
+/** The smallest core of the RTOS comparison (Makefile CFG=bare, freertos,
+  * zephyr): M-mode only, no PMP, 128 KiB scratchpad, SiFive UART console,
+  * program preloaded. What a program that needs no isolation needs.
+  */
+class TinyRocketPQCNoPMP128KNexysVideoConfig extends Config(
+  new WithPQCNexysVideoTweaks ++
+  new rocketpqc.WithResetVector(0x80000000L) ++
+  new chipyard.config.WithBroadcastManager ++
+  new rocketpqc.WithPQCTinyCore(scratchpadKiB = 128, nPMPs = 0, useUser = false) ++
+  new chipyard.TinyRocketConfig)
+
+/** The same with 256 KiB, for an image that does not fit 128 KiB. */
+class TinyRocketPQCNoPMP256KNexysVideoConfig extends Config(
+  new WithPQCNexysVideoTweaks ++
+  new rocketpqc.WithResetVector(0x80000000L) ++
+  new chipyard.config.WithBroadcastManager ++
+  new rocketpqc.WithPQCTinyCore(scratchpadKiB = 256, nPMPs = 0, useUser = false) ++
   new chipyard.TinyRocketConfig)

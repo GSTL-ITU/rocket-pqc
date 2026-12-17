@@ -6,8 +6,8 @@
  * and printf replaced by pqc_printf (app/src/pqc_kat.c), which prints through
  * printk and checks every digest line against the native build.
  *
- * The harnesses run in main(), a kernel thread, i.e. in M-mode, where the
- * machine counters are readable.
+ * The harnesses run in main(), a kernel thread (M-mode), or in their own
+ * user thread (CONFIG_APP_PQC_USER, src/pqc_user.c).
  */
 
 #ifndef BENCH_ZEPHYR_H
@@ -27,6 +27,22 @@
 		((uint64_t)h_ << 32) | l_;                       \
 	})
 
+/*
+ * In a user thread (CONFIG_APP_PQC_USER) the machine counters are not
+ * readable; their user-mode views cycle and instret are (the same counters,
+ * mcounteren set by main()).
+ */
+#ifdef CONFIG_APP_PQC_USER
+static inline uint64_t bench_cycles(void)
+{
+	return BENCH_CSR64(cycle, cycleh);
+}
+
+static inline uint64_t bench_instret(void)
+{
+	return BENCH_CSR64(instret, instreth);
+}
+#else
 static inline uint64_t bench_cycles(void)
 {
 	return BENCH_CSR64(mcycle, mcycleh);
@@ -36,6 +52,7 @@ static inline uint64_t bench_instret(void)
 {
 	return BENCH_CSR64(minstret, minstreth);
 }
+#endif
 
 /* the core clock from the board's devicetree (cpu@0 clock-frequency), 0 if unknown */
 static inline uint32_t bench_clk_hz(void)

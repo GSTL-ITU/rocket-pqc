@@ -12,6 +12,11 @@
  *                  bitstream of the Zephyr board tinyrocket_pqc_nexys_video_tsi:
  *                  core at 50 MHz, mtime at 50 kHz, uart_tsi loads the ELF,
  *                  console and exit through HTIF (tohost/fromhost).
+ * nexys_video      the preloaded Nexys Video cores (TinyRocketPQC*NexysVideoConfig,
+ *                  make fpga-bitstream): program in the scratchpad from the
+ *                  bitstream, console on the SiFive UART (USB-UART J13, 115200),
+ *                  core at 50 MHz, mtime at 50 kHz; nothing ends the run, so
+ *                  board_exit() prints the end line and waits.
  */
 
 #ifndef BOARD_H
@@ -33,6 +38,12 @@
 #define BOARD_MTIME_HZ     50000UL
 #define BOARD_CPU_HZ       50000000UL
 #define BOARD_HTIF         1
+#elif defined(FRTOS_BOARD_NEXYS_VIDEO)
+#define BOARD_NAME         "tinyrocket_pqc_nexys_video"
+#define BOARD_MTIME_HZ     50000UL
+#define BOARD_CPU_HZ       50000000UL
+#define BOARD_SIFIVE_UART  0x10020000UL
+#define BOARD_UART_BAUD    115200UL
 #else
 #error "FRTOS_BOARD_* not set (CMakeLists.txt)"
 #endif

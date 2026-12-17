@@ -29,6 +29,7 @@
 
 #include "isolation.h"
 #include "pmp_dump.h"
+#include "tls_test.h"
 
 #define KEY_LEN                  32
 #define STACK_SIZE               1024
@@ -101,6 +102,12 @@ void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
 
 	ARG_UNUSED(esf);
 
+#ifdef CONFIG_APP_TLS
+	/* the TLS test's spy (src/tls_test.c) */
+	if (tls_fault_hook(thread, reason)) {
+		return;
+	}
+#endif
 	if (thread != &spy_thread && thread != &key_thread) {
 		k_fatal_halt(reason);
 	}

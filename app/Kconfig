@@ -19,6 +19,16 @@ config APP_PQC_KAT
 	  operation timed with mcycle, every output digested and compared
 	  with the native build of the same harness.
 
+config APP_PQC_USER
+	bool "Run the PQC harnesses in a user thread in their own memory domain (M4b)"
+	depends on APP_PQC_KAT && USERSPACE
+	default y
+	help
+	  The harnesses run in a user-mode thread (K_USER) whose memory domain
+	  holds only the PQC libraries' data (keys, state), the digest check's
+	  state and libc's globals; every other user thread faults on them
+	  (the PMP). Off: they run in main(), a kernel thread (M-mode).
+
 config APP_PQC_MLDSA
 	bool "Include ML-DSA-44"
 	depends on APP_PQC_KAT
@@ -35,5 +45,14 @@ config APP_PQC_OPTIMIZATION
 	help
 	  -O3 as in the HORNET and CVA6 runs. The rest of the image keeps
 	  Zephyr's setting (-Os).
+
+config APP_TLS
+	bool "TLS 1.3 handshake test in its own user-mode domain (M5)"
+	depends on APP_ISOLATION_TEST && MBEDTLS
+	help
+	  A TLS 1.3 client and server in one image, records through memory,
+	  the TLS stack (Mbed TLS, its heap, the server's private key) in a
+	  user thread in its own memory domain; a spy thread in another domain
+	  must fault on the private key. app/conf/tls.conf turns it on.
 
 source "Kconfig.zephyr"

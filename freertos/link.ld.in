@@ -17,10 +17,23 @@ MEMORY
 
 SECTIONS
 {
+	/*
+	 * The PQC libraries' code at 0x8000_0100, sorted by function name: the
+	 * same address and order as in the Zephyr images (app/pqc-text.ld), so
+	 * that it falls on the same sets of the 4 KiB direct-mapped I-cache.
+	 */
 	.text : {
 		KEEP(*(.text.start))
+		. = ALIGN(256);
+		__pqc_text_start = .;
+		*libpqc_mldsa44.a:*(.text)
+		*libpqc_mldsa44.a:*(SORT_BY_NAME(.text.*))
+		*libpqc_mlkem768.a:*(.text)
+		*libpqc_mlkem768.a:*(SORT_BY_NAME(.text.*))
+		__pqc_text_end = .;
 		*(.text .text.*)
 	} > RAM
+	ASSERT(__pqc_text_start == 0x80000100, "start code too long: PQC code must start at 0x80000100")
 
 	.rodata : ALIGN(8) {
 		*(.rodata .rodata.*)
